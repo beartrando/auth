@@ -14,12 +14,12 @@ COPY package.json ./
 COPY pnpm-workspace.yaml ./
 COPY tsconfig.base.json ./
 
-COPY services/auth/package*.json ./services/auth/
-COPY services/auth/jest.config.js ./services/auth/
-COPY services/auth/jest.setup.ts ./services/auth/
-COPY services/auth/tsconfig.json ./services/auth/
-COPY services/auth/jest.setup.ts ./services/auth/
-COPY services/auth/src ./services/auth/src/
+COPY services/server/auth/package*.json ./services/server/auth/
+COPY services/server/auth/jest.config.js ./services/server/auth/
+COPY services/server/auth/jest.setup.ts ./services/server/auth/
+COPY services/server/auth/tsconfig.json ./services/server/auth/
+COPY services/server/auth/jest.setup.ts ./services/server/auth/
+COPY services/server/auth/src ./services/server/auth/src/
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -38,7 +38,7 @@ FROM base AS deps
 RUN pnpm fetch
 RUN pnpm install --offline --frozen-lockfile --ignore-scripts
 
-RUN mkdir -p ./services/auth/src/contracts/proto
+RUN mkdir -p ./services/server/auth/src/contracts/proto
 RUN pnpm --filter auth proto:generate
 
 RUN pnpm --filter @shared/logger build
@@ -58,7 +58,7 @@ RUN pnpm --filter auth prisma:generate
 # ---------- DEV ----------
 FROM deps AS dev
 
-COPY services/auth/tsconfig.test.json ./services/auth/
+COPY services/server/auth/tsconfig.test.json ./services/server/auth/
 
 ENV NODE_ENV=development
 
@@ -128,6 +128,6 @@ RUN printf "%s\n" "$VERSION" > VERSION
 
 LABEL org.opencontainers.image.version="$VERSION"
 
-WORKDIR /usr/src/app/services/auth
+WORKDIR /usr/src/app/services/server/auth
 
 CMD ["pnpm", "--filter", "auth", "migrate:deploy"]
