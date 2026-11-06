@@ -1,3 +1,4 @@
+
 ARG VERSION=dev
 
 # ---------- BASE ----------
@@ -18,7 +19,6 @@ COPY services/server/auth/package*.json ./services/server/auth/
 COPY services/server/auth/jest.config.js ./services/server/auth/
 COPY services/server/auth/jest.setup.ts ./services/server/auth/
 COPY services/server/auth/tsconfig.json ./services/server/auth/
-COPY services/server/auth/jest.setup.ts ./services/server/auth/
 COPY services/server/auth/src ./services/server/auth/src/
 
 RUN apt-get update \
@@ -82,6 +82,10 @@ RUN pnpm --filter auth build
 
 RUN pnpm --filter auth deploy /deploy --prod
 
+RUN echo "=== PRISMA IN BUILD ===" \
+    && find /deploy/node_modules -path "*/.prisma/client/default.js" \
+       -exec sh -c 'echo "--- $1"; head -20 "$1"' _ {} \;
+
 # ---------- PROD ----------
 FROM node:22-slim AS prod
 
@@ -114,6 +118,7 @@ CMD ["node", "dist/app.js"]
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
   CMD nc -z localhost 50051 || exit 1
+
 
 # ---------- PREDEPLOY ----------
 FROM build AS predeploy
