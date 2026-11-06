@@ -82,9 +82,16 @@ RUN pnpm --filter auth build
 
 RUN pnpm --filter auth deploy /deploy --prod
 
-RUN echo "=== PRISMA IN BUILD ===" \
-    && find /deploy/node_modules -path "*/.prisma/client/default.js" \
-       -exec sh -c 'echo "--- $1"; head -20 "$1"' _ {} \;
+RUN GENERATED_PRISMA_DIR=$(dirname "$(find /usr/src/app/node_modules/.pnpm -path "*/.prisma/client/default.js" | head -1)") \
+    && PRISMA_PKG_DIR=$(find /deploy/node_modules/.pnpm -type d -name client -path "*@prisma*" | head -1) \
+    && NODE_MODULES_DIR=$(dirname "$(dirname "$PRISMA_PKG_DIR")") \
+    && mkdir -p "$NODE_MODULES_DIR/.prisma" \
+    && rm -rf "$NODE_MODULES_DIR/.prisma/client" \
+    && cp -r "$GENERATED_PRISMA_DIR" "$NODE_MODULES_DIR/.prisma/client" \
+    && mkdir -p /deploy/node_modules/.prisma \
+    && rm -rf /deploy/node_modules/.prisma/client \
+    && cp -r "$GENERATED_PRISMA_DIR" /deploy/node_modules/.prisma/client
+
 
 # ---------- PROD ----------
 FROM node:22-slim AS prod
@@ -117,7 +124,7 @@ EXPOSE 50051
 CMD ["node", "dist/app.js"]
 
 HEALTHCHECK --interval=10s --timeout=3s --start-period=5s --retries=3 \
-  CMD nc -z localhost 50051 || exit 1
+    CMD nc -z localhost 50051 || exit 1
 
 
 # ---------- PREDEPLOY ----------
