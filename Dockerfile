@@ -136,14 +136,15 @@ ENV APP_VERSION=$VERSION
 ENV NODE_ENV=production
 
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends openssl \
+    && apt-get install -y --no-install-recommends \
+        openssl \
+        wget \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /usr/src/app
 
+COPY --from=build /deploy/dist ./dist
 COPY --from=build /deploy/node_modules ./node_modules
-COPY --from=build /usr/src/app/node_modules/.pnpm ./node_modules/.pnpm
-COPY services/server/auth/src/infrastructure/db/prisma ./src/infrastructure/db/prisma
 
 RUN printf "%s\n" "$VERSION" > VERSION
 
