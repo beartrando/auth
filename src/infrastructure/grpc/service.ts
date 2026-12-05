@@ -53,6 +53,7 @@ export class GrpcService {
             get: this.authHandler.get.bind(this.authHandler),
             logout: this.authHandler.logout.bind(this.authHandler),
             refreshTokens: this.authHandler.refreshTokens.bind(this.authHandler),
+            updateEmail: this.authHandler.updateEmail.bind(this.authHandler),
         });
     }
 

@@ -40,6 +40,18 @@ export class UserEntity {
         );
     }
 
+    /** Возвращает новый экземпляр с изменённым email (сущность неизменяемая). */
+    changeEmail(email: UserEmail): UserEntity {
+        return new UserEntity(
+            this.id,
+            email,
+            this.googleId,
+            this.lastLoginAt,
+            this.lastActiveAt,
+            this.createdAt,
+            this.updatedAt,
+        );
+    }
 }
 
 export default UserEntity;

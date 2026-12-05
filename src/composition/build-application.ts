@@ -14,6 +14,7 @@ import PrismaDeviceRepository from "../infrastructure/db/repositories/prisma-dev
 import PrismaUserRepository from "../infrastructure/db/repositories/prisma-user.repository";
 import PrismaSessionRepository from "../infrastructure/db/repositories/prisma-session.repository";
 import GetUserUseCase from "../application/use-cases/auth/get-user";
+import UpdateEmailUseCase from "../application/use-cases/auth/update-email";
 import AuthHandler from "../infrastructure/grpc/handlers/auth.handler";
 import MessageService from "../infrastructure/message/service";
 import JobService from "../infrastructure/job/service";
@@ -47,6 +48,7 @@ function buildApplication() {
         messageProducersConfig.userCreated
     );
     const getUseCase = new GetUserUseCase(userRepository);
+    const updateEmailUseCase = new UpdateEmailUseCase(userRepository);
     const logoutUseCase = new LogoutUseCase(sessionRepository);
     const refreshTokensUseCase = new RefreshTokensUseCase(authService, sessionRepository);
 
@@ -61,7 +63,8 @@ function buildApplication() {
         refreshTokensUseCase,
         logoutUseCase,
         getUseCase,
-        authService
+        authService,
+        updateEmailUseCase,
     );
 
     const healthHandler = new HealthHandler(healthUseCase, statusUseCase, livezUseCase, readyzUseCase);
