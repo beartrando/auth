@@ -1,13 +1,17 @@
+import {ValidationError} from "@shared/errors";
+
 export class UserEmail {
+    static readonly MAX_LENGTH = 254;
+
     private readonly normalized: string;
 
     constructor(
         value: string,
     ) {
-        const normalized = value.trim().toLowerCase();
+        const normalized = (value ?? "").trim().toLowerCase();
 
-        if (!UserEmail.isValid(normalized)) {
-            throw new Error("Invalid email");
+        if (normalized.length > UserEmail.MAX_LENGTH || !UserEmail.isValid(normalized)) {
+            throw new ValidationError("Invalid email");
         }
 
         this.normalized = normalized;
