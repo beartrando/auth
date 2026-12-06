@@ -1,4 +1,4 @@
-import {PrismaClient} from "@prisma/client";
+import {Prisma, PrismaClient} from "@prisma/client";
 
 import DeviceRepository from "../../../domain/device/device.repository";
 import DeviceEntity from "../../../domain/device/device.entity";
@@ -8,7 +8,8 @@ import DeviceDbMapper from "../mappers/device.db.mapper";
 export class PrismaDeviceRepository implements DeviceRepository {
 
     constructor(
-        private readonly prisma: PrismaClient,
+        // клиент или транзакция Prisma (см. PrismaAuthTransactionRunner)
+        private readonly prisma: PrismaClient | Prisma.TransactionClient,
     ) {
     }
 

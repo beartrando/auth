@@ -88,8 +88,8 @@ describe('AuthHandler', () => {
         it('should call anonymousSignInUseCase and return session response', async () => {
             const mockSession = SessionEntity.create({
                 userId: new UserId('user-123'),
-                accessToken: 'access-token',
-                refreshToken: 'refresh-token',
+                accessToken: new SessionAccessToken('access-token'),
+                refreshToken: new SessionRefreshToken('refresh-token'),
             });
 
             mockAnonymousSignInUseCase.execute.mockResolvedValue(mockSession);
@@ -127,8 +127,8 @@ describe('AuthHandler', () => {
         it('should verify token, refresh tokens, and return session response', async () => {
             const mockSession = SessionEntity.create({
                 userId: new UserId('user-123'),
-                accessToken: 'new-access-token',
-                refreshToken: 'new-refresh-token',
+                accessToken: new SessionAccessToken('new-access-token'),
+                refreshToken: new SessionRefreshToken('new-refresh-token'),
             });
 
             mockAuthService.verifyRefreshToken.mockReturnValue(new UserId('user-123'));

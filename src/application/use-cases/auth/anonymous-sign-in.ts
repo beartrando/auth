@@ -4,22 +4,20 @@ import DeviceId from "../../../domain/device/value-objects/device-id.vo";
 import UserEntity from "../../../domain/user/user.entity";
 import DeviceEntity from "../../../domain/device/device.entity";
 import SessionEntity from "../../../domain/session/session.entity";
-import DbService from "../../../infrastructure/db/service";
-import SessionRepository from "../../../domain/session/session.repository";
-import JobService from "../../../infrastructure/job/service";
-import AuthService from "../../../infrastructure/auth/service";
-import UserProtoMapper from "../../../infrastructure/grpc/mappers/user.proto.mapper";
+import TokenService from "../../ports/token-service.port";
+import AuthTransactionRunner from "../../ports/unit-of-work.port";
 
+/**
+ * Анонимный вход по устройству. Новый пользователь, устройство, сессия и событие
+ * `user.created` записываются в одной транзакции: либо всё, либо ничего.
+ */
 export class AnonymousSignInUseCase {
 
     constructor(
         private readonly userRepository: UserRepository,
         private readonly deviceRepository: DeviceRepository,
-        private readonly sessionRepository: SessionRepository,
-        private readonly jobService: JobService,
-        private readonly dbService: DbService,
-        private readonly authService: AuthService,
-        private readonly userCreatedTopic: string,
+        private readonly transactionRunner: AuthTransactionRunner,
+        private readonly tokenService: TokenService,
     ) {
     }
 
@@ -32,36 +30,28 @@ export class AnonymousSignInUseCase {
             user = await this.userRepository.findById(device.userId);
         }
 
-        const session = await this.dbService.transaction(async (tx) => {
+        return this.transactionRunner.run(async (uow) => {
             if (!user) {
-                user = UserEntity.create()
-                await this.userRepository.save(user);
-
-                const userObject = UserProtoMapper.toProto(user);
-                await this.jobService.enqueue(this.userCreatedTopic, userObject);
+                user = UserEntity.create();
+                await uow.users.save(user);
+                await uow.userEvents.userCreated(user);
             }
 
             if (!device) {
-                device = DeviceEntity.create({deviceId, userId: user.id})
-                await this.deviceRepository.save(device);
+                device = DeviceEntity.create({deviceId, userId: user.id});
+                await uow.devices.save(device);
             }
-
-            const accessToken = this.authService.generateAccessToken(user.id);
-            const refreshToken = this.authService.generateRefreshToken(user.id);
 
             const session = SessionEntity.create({
                 userId: user.id,
-                accessToken,
-                refreshToken,
+                accessToken: this.tokenService.generateAccessToken(user.id),
+                refreshToken: this.tokenService.generateRefreshToken(user.id),
             });
 
-            await this.sessionRepository.save(session);
-
+            await uow.sessions.save(session);
 
             return session;
-        })
-
-        return session;
+        });
     }
 }
 

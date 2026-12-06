@@ -1,9 +1,9 @@
-import PrismaSessionRepository from "../../../infrastructure/db/repositories/prisma-session.repository";
+import SessionRepository from "../../../domain/session/session.repository";
 import UserId from "../../../domain/user/value-objects/user-id.vo";
 
 export class LogoutUseCase {
     constructor(
-        private readonly sessionRepository: PrismaSessionRepository,
+        private readonly sessionRepository: SessionRepository,
     ) {
     }
 

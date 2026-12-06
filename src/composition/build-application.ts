@@ -1,3 +1,4 @@
+import appConfig from "../infrastructure/app/config";
 import AnonymousSignInUseCase from "../application/use-cases/auth/anonymous-sign-in";
 import LogoutUseCase from "../application/use-cases/auth/logout";
 import RefreshTokensUseCase from "../application/use-cases/auth/refresh-tokens";
@@ -19,6 +20,7 @@ import AuthHandler from "../infrastructure/grpc/handlers/auth.handler";
 import MessageService from "../infrastructure/message/service";
 import JobService from "../infrastructure/job/service";
 import DbService from "../infrastructure/db/service";
+import PrismaAuthTransactionRunner from "../infrastructure/db/prisma-auth-transaction.runner";
 import jobConfig from "../infrastructure/job/config";
 import authConfig from "../infrastructure/auth/config";
 import messageConfig from "../infrastructure/message/configs/message.config";
@@ -38,14 +40,17 @@ function buildApplication() {
     const sessionRepository = new PrismaSessionRepository(dbService.client);
 
 
+    const transactionRunner = new PrismaAuthTransactionRunner(
+        dbService.client,
+        jobService,
+        messageProducersConfig.userCreated,
+    );
+
     const anonymousSignInUseCase = new AnonymousSignInUseCase(
         userRepository,
         deviceRepository,
-        sessionRepository,
-        jobService,
-        dbService,
+        transactionRunner,
         authService,
-        messageProducersConfig.userCreated
     );
     const getUseCase = new GetUserUseCase(userRepository);
     const updateEmailUseCase = new UpdateEmailUseCase(userRepository);
@@ -53,8 +58,8 @@ function buildApplication() {
     const refreshTokensUseCase = new RefreshTokensUseCase(authService, sessionRepository);
 
 
-    const healthUseCase = new HealthUseCase(dbService, messageService, jobService);
-    const statusUseCase = new StatusUseCase;
+    const healthUseCase = new HealthUseCase(dbService, messageService, jobService, appConfig);
+    const statusUseCase = new StatusUseCase(appConfig);
     const livezUseCase = new LivezUseCase;
     const readyzUseCase = new ReadyzUseCase;
 

@@ -2,156 +2,96 @@ import AnonymousSignInUseCase from './anonymous-sign-in';
 import UserRepository from '../../../domain/user/user.repository';
 import DeviceRepository from '../../../domain/device/device.repository';
 import SessionRepository from '../../../domain/session/session.repository';
-import JobService from '../../../infrastructure/job/service';
-import DbService from '../../../infrastructure/db/service';
-import AuthService from '../../../infrastructure/auth/service';
-import UserProtoMapper from '../../../infrastructure/grpc/mappers/user.proto.mapper';
+import TokenService from '../../ports/token-service.port';
+import AuthTransactionRunner, {AuthUnitOfWork} from '../../ports/unit-of-work.port';
+import UserEventsPublisher from '../../ports/user-events.port';
 import DeviceId from '../../../domain/device/value-objects/device-id.vo';
 import UserEntity from '../../../domain/user/user.entity';
 import DeviceEntity from '../../../domain/device/device.entity';
 import SessionEntity from '../../../domain/session/session.entity';
+import SessionAccessToken from '../../../domain/session/value-objects/session-access-token.vo';
+import SessionRefreshToken from '../../../domain/session/value-objects/sesion-refresh-token.vo';
 
 describe('AnonymousSignInUseCase', () => {
-    let useCase: AnonymousSignInUseCase;
-    let mockUserRepository: jest.Mocked<UserRepository>;
-    let mockDeviceRepository: jest.Mocked<DeviceRepository>;
-    let mockSessionRepository: jest.Mocked<SessionRepository>;
-    let mockJobService: jest.Mocked<JobService>;
-    let mockDbService: jest.Mocked<DbService>;
-    let mockAuthService: jest.Mocked<AuthService>;
-    let mockUserProtoMapper: jest.Mocked<typeof UserProtoMapper>;
-    const userCreatedTopic = 'user.created';
+    const deviceId = new DeviceId('test-device-id');
 
-    const mockDeviceId = new DeviceId('test-device-id');
-    const mockUserId = {value: 'user-123', equals: jest.fn().mockReturnValue(true)};
+    let users: jest.Mocked<UserRepository>;
+    let devices: jest.Mocked<DeviceRepository>;
+    let uow: { users: jest.Mocked<UserRepository>; devices: jest.Mocked<DeviceRepository>; sessions: jest.Mocked<SessionRepository>; userEvents: jest.Mocked<UserEventsPublisher> };
+    let transactionRunner: jest.Mocked<AuthTransactionRunner>;
+    let tokens: jest.Mocked<TokenService>;
+    let useCase: AnonymousSignInUseCase;
 
     beforeEach(() => {
-        mockUserRepository = {
-            findById: jest.fn(),
-            save: jest.fn(),
-        } as unknown as jest.Mocked<UserRepository>;
+        users = {findById: jest.fn(), save: jest.fn()};
+        devices = {findByDeviceId: jest.fn(), save: jest.fn()};
+        uow = {
+            users: {findById: jest.fn(), save: jest.fn()},
+            devices: {findByDeviceId: jest.fn(), save: jest.fn()},
+            sessions: {findByRefreshToken: jest.fn(), save: jest.fn(), deleteByUserId: jest.fn()},
+            userEvents: {userCreated: jest.fn()},
+        };
+        transactionRunner = {
+            run: jest.fn((work: (u: AuthUnitOfWork) => Promise<unknown>) => work(uow)) as unknown as AuthTransactionRunner['run'],
+        } as jest.Mocked<AuthTransactionRunner>;
+        tokens = {
+            generateAccessToken: jest.fn().mockReturnValue(new SessionAccessToken('access-token')),
+            generateRefreshToken: jest.fn().mockReturnValue(new SessionRefreshToken('refresh-token')),
+            verifyAccessToken: jest.fn(),
+            verifyRefreshToken: jest.fn(),
+        };
 
-        mockDeviceRepository = {
-            findByDeviceId: jest.fn(),
-            save: jest.fn(),
-        } as unknown as jest.Mocked<DeviceRepository>;
-
-        mockSessionRepository = {
-            save: jest.fn(),
-            findByRefreshToken: jest.fn(),
-        } as unknown as jest.Mocked<SessionRepository>;
-
-        mockJobService = {
-            enqueue: jest.fn(),
-        } as unknown as jest.Mocked<JobService>;
-
-        mockDbService = {
-            transaction: jest.fn(),
-        } as unknown as jest.Mocked<DbService>;
-
-        mockAuthService = {
-            generateAccessToken: jest.fn().mockReturnValue('access-token'),
-            generateRefreshToken: jest.fn().mockReturnValue('refresh-token'),
-        } as unknown as jest.Mocked<AuthService>;
-
-        mockUserProtoMapper = {
-            toProto: jest.fn().mockReturnValue({id: 'user-123'}),
-        } as unknown as jest.Mocked<typeof UserProtoMapper>;
-
-        useCase = new AnonymousSignInUseCase(
-            mockUserRepository,
-            mockDeviceRepository,
-            mockSessionRepository,
-            mockJobService,
-            mockDbService,
-            mockAuthService,
-            userCreatedTopic,
-        );
+        useCase = new AnonymousSignInUseCase(users, devices, transactionRunner, tokens);
     });
 
-    afterEach(() => {
-        jest.clearAllMocks();
-    });
+    it('новое устройство: пользователь, устройство, сессия и user.created — в одной транзакции', async () => {
+        devices.findByDeviceId.mockResolvedValue(null);
 
-    it('should create new user and device when device not found', async () => {
-        const mockUser = UserEntity.create();
-        const mockDevice = DeviceEntity.create({deviceId: mockDeviceId, userId: mockUser.id});
-        const mockSession = SessionEntity.create({
-            userId: mockUser.id,
-            accessToken: 'access-token',
-            refreshToken: 'refresh-token',
-        });
+        const result = await useCase.execute(deviceId);
 
-        mockDeviceRepository.findByDeviceId.mockResolvedValue(null);
-        mockUserRepository.save.mockResolvedValue(undefined);
-        mockDeviceRepository.save.mockResolvedValue(undefined);
-        mockSessionRepository.save.mockResolvedValue(undefined);
-        mockJobService.enqueue.mockResolvedValue(undefined);
-
-        // Mock transaction to execute callback
-        mockDbService.transaction.mockImplementation(async (callback) => {
-            return callback({} as any);
-        });
-
-        // Mock repository findById to return user
-        mockUserRepository.findById.mockResolvedValue(mockUser);
-
-        const result = await useCase.execute(mockDeviceId);
-
-        expect(mockDeviceRepository.findByDeviceId).toHaveBeenCalledWith(mockDeviceId);
-        expect(mockUserRepository.save).toHaveBeenCalled();
-        expect(mockDeviceRepository.save).toHaveBeenCalled();
-        expect(mockSessionRepository.save).toHaveBeenCalled();
-        expect(mockJobService.enqueue).toHaveBeenCalledWith(userCreatedTopic, expect.any(Object));
+        expect(transactionRunner.run).toHaveBeenCalledTimes(1);
+        expect(uow.users.save).toHaveBeenCalledTimes(1);
+        expect(uow.userEvents.userCreated).toHaveBeenCalledWith(uow.users.save.mock.calls[0][0]);
+        expect(uow.devices.save).toHaveBeenCalledTimes(1);
+        expect(uow.sessions.save).toHaveBeenCalledWith(result);
+        // запись идёт только через репозитории транзакции
+        expect(users.save).not.toHaveBeenCalled();
+        expect(devices.save).not.toHaveBeenCalled();
         expect(result).toBeInstanceOf(SessionEntity);
+        expect(result.accessToken.value).toBe('access-token');
     });
 
-    it('should return existing session for existing device', async () => {
-        const mockUser = UserEntity.create();
-        const mockDevice = DeviceEntity.create({deviceId: mockDeviceId, userId: mockUser.id});
-        const mockSession = SessionEntity.create({
-            userId: mockUser.id,
-            accessToken: 'access-token',
-            refreshToken: 'refresh-token',
-        });
+    it('известное устройство: только новая сессия, без user.created', async () => {
+        const user = UserEntity.create();
+        devices.findByDeviceId.mockResolvedValue(DeviceEntity.create({deviceId, userId: user.id}));
+        users.findById.mockResolvedValue(user);
 
-        mockDeviceRepository.findByDeviceId.mockResolvedValue(mockDevice);
-        mockUserRepository.findById.mockResolvedValue(mockUser);
-        mockSessionRepository.save.mockResolvedValue(undefined);
+        const result = await useCase.execute(deviceId);
 
-        mockDbService.transaction.mockImplementation(async (callback) => {
-            return callback({} as any);
-        });
-
-        const result = await useCase.execute(mockDeviceId);
-
-        expect(mockDeviceRepository.findByDeviceId).toHaveBeenCalledWith(mockDeviceId);
-        expect(mockUserRepository.findById).toHaveBeenCalledWith(mockDevice.userId);
-        expect(mockUserRepository.save).not.toHaveBeenCalled();
-        expect(mockDeviceRepository.save).not.toHaveBeenCalled();
-        expect(mockJobService.enqueue).not.toHaveBeenCalled();
-        expect(result).toBeInstanceOf(SessionEntity);
+        expect(users.findById).toHaveBeenCalledWith(user.id);
+        expect(uow.users.save).not.toHaveBeenCalled();
+        expect(uow.devices.save).not.toHaveBeenCalled();
+        expect(uow.userEvents.userCreated).not.toHaveBeenCalled();
+        expect(uow.sessions.save).toHaveBeenCalledWith(result);
+        expect(result.userId.equals(user.id)).toBe(true);
     });
 
-    it('should create device if user exists but device does not', async () => {
-        const mockUser = UserEntity.create();
-        const mockDevice = DeviceEntity.create({deviceId: mockDeviceId, userId: mockUser.id});
+    it('устройство есть, а пользователя нет — создаётся пользователь и событие', async () => {
+        const user = UserEntity.create();
+        devices.findByDeviceId.mockResolvedValue(DeviceEntity.create({deviceId, userId: user.id}));
+        users.findById.mockResolvedValue(null);
 
-        mockDeviceRepository.findByDeviceId.mockResolvedValue(null);
-        mockUserRepository.findById.mockResolvedValue(mockUser);
-        mockUserRepository.save.mockResolvedValue(undefined);
-        mockDeviceRepository.save.mockResolvedValue(undefined);
-        mockSessionRepository.save.mockResolvedValue(undefined);
+        await useCase.execute(deviceId);
 
-        mockDbService.transaction.mockImplementation(async (callback) => {
-            return callback({} as any);
-        });
+        expect(uow.users.save).toHaveBeenCalledTimes(1);
+        expect(uow.userEvents.userCreated).toHaveBeenCalledTimes(1);
+        expect(uow.devices.save).not.toHaveBeenCalled();
+    });
 
-        const result = await useCase.execute(mockDeviceId);
+    it('ошибка внутри транзакции пробрасывается (транзакция откатывается раннером)', async () => {
+        devices.findByDeviceId.mockResolvedValue(null);
+        uow.sessions.save.mockRejectedValue(new Error('db down'));
 
-        expect(mockUserRepository.save).toHaveBeenCalled();
-        expect(mockDeviceRepository.save).toHaveBeenCalled();
-        expect(mockJobService.enqueue).toHaveBeenCalled();
-        expect(result).toBeInstanceOf(SessionEntity);
+        await expect(useCase.execute(deviceId)).rejects.toThrow('db down');
     });
 });
