@@ -1,74 +1,31 @@
-import * as grpc from "@grpc/grpc-js";
+import GrpcServer from "@shared/grpc-server";
 import * as healthProto from '../../contracts/proto/common/health';
 import * as authProto from '../../contracts/proto/auth';
-import logger from "@shared/logger";
 import AuthHandler from "./handlers/auth.handler";
 import HealthHandler from "./handlers/health.handler";
 
-export class GrpcService {
-    private readonly server: grpc.Server;
-
+export class GrpcService extends GrpcServer {
     constructor(
-        private readonly port: number,
-        private readonly authHandler: AuthHandler,
-        private readonly healthHandler: HealthHandler,
+        port: number,
+        authHandler: AuthHandler,
+        healthHandler: HealthHandler,
     ) {
-        this.server = new grpc.Server();
-    }
+        super({port});
 
-    async start(): Promise<void> {
-        return new Promise<void>(
-            (resolve, reject) => {
-                this.addServices();
-                this.server.bindAsync(
-                    `0.0.0.0:${this.port}`,
-                    grpc.ServerCredentials.createInsecure(),
-                    (err, port) => {
-                        if (err) {
-                            logger.error(
-                                {err},
-                                '❌ Failed to start gRPC',
-                            );
-
-                            return reject(err);
-                        }
-
-                        logger.info(
-                            `🟢 gRPC server started on port ${port}`,
-                        );
-                        resolve();
-                    },
-                );
-            },
-        );
-    }
-
-    stop() {
-        this.server.forceShutdown();
-    }
-
-    private registerAuthService() {
-        this.server.addService(authProto.AuthService, {
-            anonymousSignIn: this.authHandler.anonymousSignIn.bind(this.authHandler),
-            get: this.authHandler.get.bind(this.authHandler),
-            logout: this.authHandler.logout.bind(this.authHandler),
-            refreshTokens: this.authHandler.refreshTokens.bind(this.authHandler),
-            updateEmail: this.authHandler.updateEmail.bind(this.authHandler),
+        this.register(authProto.AuthService, {
+            anonymousSignIn: authHandler.anonymousSignIn.bind(authHandler),
+            get: authHandler.get.bind(authHandler),
+            logout: authHandler.logout.bind(authHandler),
+            refreshTokens: authHandler.refreshTokens.bind(authHandler),
+            updateEmail: authHandler.updateEmail.bind(authHandler),
         });
-    }
 
-    private registerHealthService() {
-        this.server.addService(healthProto.HealthService, {
-            check: this.healthHandler.check.bind(this.healthHandler),
-            status: this.healthHandler.status.bind(this.healthHandler),
-            livez: this.healthHandler.livez.bind(this.healthHandler),
-            readyz: this.healthHandler.readyz.bind(this.healthHandler),
+        this.register(healthProto.HealthService, {
+            check: healthHandler.check.bind(healthHandler),
+            status: healthHandler.status.bind(healthHandler),
+            livez: healthHandler.livez.bind(healthHandler),
+            readyz: healthHandler.readyz.bind(healthHandler),
         });
-    }
-
-    private addServices() {
-        this.registerAuthService();
-        this.registerHealthService();
     }
 }
 
