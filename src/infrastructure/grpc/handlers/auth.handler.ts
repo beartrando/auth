@@ -15,6 +15,7 @@ import UserProtoMapper from "../mappers/user.proto.mapper";
 import AuthService from "../../auth/service";
 import DeviceDeviceId from "../../../domain/device/value-objects/device-device-id.vo";
 import UserId from "../../../domain/user/value-objects/user-id.vo";
+import UpdateEmailUseCase from "../../../application/use-cases/auth/update-email";
 
 export class AuthHandler {
     constructor(
@@ -22,7 +23,8 @@ export class AuthHandler {
         private readonly refreshTokensUseCase: RefreshTokensUseCase,
         private readonly logoutUseCase: LogoutUseCase,
         private readonly getUseCase: GetUserUseCase,
-        private readonly authService: AuthService
+        private readonly authService: AuthService,
+        private readonly updateEmailUseCase: UpdateEmailUseCase,
     ) {
     }
 
@@ -106,6 +108,24 @@ export class AuthHandler {
 
             callback(null, result);
 
+        } catch (err: any) {
+            logger.log(err);
+            callbackError(callback, err);
+        }
+    };
+
+    async updateEmail(
+        call: grpc.ServerUnaryCall<authProto.UpdateEmailRequest, authProto.UserResponse>,
+        callback: grpc.sendUnaryData<authProto.UserResponse>
+    ) {
+        try {
+            const accessToken = AuthHelper.getAccessToken(call);
+
+            const userId = this.authService.verifyAccessToken(accessToken);
+
+            const user = await this.updateEmailUseCase.execute(userId, call.request.email);
+
+            callback(null, authProto.UserResponse.create({user: UserProtoMapper.toProto(user)}));
         } catch (err: any) {
             logger.log(err);
             callbackError(callback, err);

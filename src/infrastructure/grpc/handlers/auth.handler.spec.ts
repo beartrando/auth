@@ -13,6 +13,8 @@ import SessionEntity from '../../../domain/session/session.entity';
 import UserEntity from '../../../domain/user/user.entity';
 import SessionAccessToken from '../../../domain/session/value-objects/session-access-token.vo';
 import AuthHelper from '../helpers/auth.helper';
+import UpdateEmailUseCase from '../../../application/use-cases/auth/update-email';
+import {ValidationError} from '@shared/errors';
 
 jest.mock('../helpers/auth.helper');
 
@@ -23,6 +25,7 @@ describe('AuthHandler', () => {
     let mockLogoutUseCase: jest.Mocked<LogoutUseCase>;
     let mockGetUserUseCase: jest.Mocked<GetUserUseCase>;
     let mockAuthService: jest.Mocked<AuthService>;
+    let mockUpdateEmailUseCase: jest.Mocked<UpdateEmailUseCase>;
     let mockSessionProtoMapper: jest.Mocked<typeof SessionProtoMapper>;
     let mockUserProtoMapper: jest.Mocked<typeof UserProtoMapper>;
     let mockCallback: jest.Mock;
@@ -49,6 +52,10 @@ describe('AuthHandler', () => {
             verifyAccessToken: jest.fn(),
         } as unknown as jest.Mocked<AuthService>;
 
+        mockUpdateEmailUseCase = {
+            execute: jest.fn(),
+        } as unknown as jest.Mocked<UpdateEmailUseCase>;
+
         mockSessionProtoMapper = {
             toProto: jest.fn().mockReturnValue({accessToken: 'access', refreshToken: 'refresh'}),
         } as unknown as jest.Mocked<typeof SessionProtoMapper>;
@@ -67,6 +74,7 @@ describe('AuthHandler', () => {
             mockLogoutUseCase,
             mockGetUserUseCase,
             mockAuthService,
+            mockUpdateEmailUseCase,
         );
 
         mockCallback = jest.fn();
@@ -80,8 +88,8 @@ describe('AuthHandler', () => {
         it('should call anonymousSignInUseCase and return session response', async () => {
             const mockSession = SessionEntity.create({
                 userId: new UserId('user-123'),
-                accessToken: 'access-token',
-                refreshToken: 'refresh-token',
+                accessToken: new SessionAccessToken('access-token'),
+                refreshToken: new SessionRefreshToken('refresh-token'),
             });
 
             mockAnonymousSignInUseCase.execute.mockResolvedValue(mockSession);
@@ -119,8 +127,8 @@ describe('AuthHandler', () => {
         it('should verify token, refresh tokens, and return session response', async () => {
             const mockSession = SessionEntity.create({
                 userId: new UserId('user-123'),
-                accessToken: 'new-access-token',
-                refreshToken: 'new-refresh-token',
+                accessToken: new SessionAccessToken('new-access-token'),
+                refreshToken: new SessionRefreshToken('new-refresh-token'),
             });
 
             mockAuthService.verifyRefreshToken.mockReturnValue(new UserId('user-123'));
@@ -223,6 +231,30 @@ describe('AuthHandler', () => {
                 expect.objectContaining({code: expect.any(Number), details: 'User not found'}),
                 null
             );
+        });
+    });
+
+    describe('updateEmail', () => {
+        it('should update email of the token owner', async () => {
+            const userId = new UserId('user-123');
+            mockAuthService.verifyAccessToken.mockReturnValue(userId);
+            mockUpdateEmailUseCase.execute.mockResolvedValue(UserEntity.create({id: userId}));
+
+            await handler.updateEmail({request: {email: 'me@example.com'}} as any, mockCallback);
+
+            expect(mockUpdateEmailUseCase.execute).toHaveBeenCalledWith(userId, 'me@example.com');
+            expect(mockCallback).toHaveBeenCalledWith(null, expect.objectContaining({user: expect.any(Object)}));
+        });
+
+        it('should return validation error in response body', async () => {
+            mockAuthService.verifyAccessToken.mockReturnValue(new UserId('user-123'));
+            mockUpdateEmailUseCase.execute.mockRejectedValue(new ValidationError('Invalid email'));
+
+            await handler.updateEmail({request: {email: 'bad'}} as any, mockCallback);
+
+            expect(mockCallback).toHaveBeenCalledWith(null, expect.objectContaining({
+                error: expect.objectContaining({details: 'Invalid email'}),
+            }));
         });
     });
 });

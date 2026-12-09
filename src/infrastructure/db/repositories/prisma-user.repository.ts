@@ -1,4 +1,4 @@
-import {PrismaClient} from "@prisma/client";
+import {Prisma, PrismaClient} from "@prisma/client";
 
 import UserRepository from "../../../domain/user/user.repository";
 import UserEntity from "../../../domain/user/user.entity";
@@ -9,7 +9,8 @@ import UserId from "../../../domain/user/value-objects/user-id.vo";
 export class PrismaUserRepository implements UserRepository {
 
     constructor(
-        private readonly prisma: PrismaClient,
+        // клиент или транзакция Prisma (см. PrismaAuthTransactionRunner)
+        private readonly prisma: PrismaClient | Prisma.TransactionClient,
     ) {
     }
 

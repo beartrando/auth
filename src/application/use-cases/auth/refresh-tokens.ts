@@ -1,5 +1,5 @@
-import AuthService from "../../../infrastructure/auth/service";
-import PrismaSessionRepository from "../../../infrastructure/db/repositories/prisma-session.repository";
+import TokenService from "../../ports/token-service.port";
+import SessionRepository from "../../../domain/session/session.repository";
 
 import SessionRefreshToken from "../../../domain/session/value-objects/sesion-refresh-token.vo";
 import UserId from "../../../domain/user/value-objects/user-id.vo";
@@ -8,8 +8,8 @@ import SessionEntity from "../../../domain/session/session.entity";
 export class RefreshTokensUseCase {
 
     constructor(
-        private readonly authService: AuthService,
-        private readonly sessionRepository: PrismaSessionRepository,
+        private readonly authService: TokenService,
+        private readonly sessionRepository: SessionRepository,
     ) {
     }
 

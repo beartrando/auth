@@ -1,6 +1,6 @@
 import RefreshTokensUseCase from './refresh-tokens';
-import AuthService from '../../../infrastructure/auth/service';
-import PrismaSessionRepository from '../../../infrastructure/db/repositories/prisma-session.repository';
+import TokenService from '../../ports/token-service.port';
+import SessionRepository from '../../../domain/session/session.repository';
 import SessionRefreshToken from '../../../domain/session/value-objects/sesion-refresh-token.vo';
 import UserId from '../../../domain/user/value-objects/user-id.vo';
 import SessionEntity from '../../../domain/session/session.entity';
@@ -8,8 +8,8 @@ import SessionAccessToken from '../../../domain/session/value-objects/session-ac
 
 describe('RefreshTokensUseCase', () => {
     let useCase: RefreshTokensUseCase;
-    let mockAuthService: jest.Mocked<AuthService>;
-    let mockSessionRepository: jest.Mocked<PrismaSessionRepository>;
+    let mockAuthService: jest.Mocked<TokenService>;
+    let mockSessionRepository: jest.Mocked<SessionRepository>;
 
     const mockUserId = new UserId('user-123');
     const mockRefreshToken = new SessionRefreshToken('refresh-token-123');
@@ -18,12 +18,12 @@ describe('RefreshTokensUseCase', () => {
         mockAuthService = {
             generateAccessToken: jest.fn().mockReturnValue('new-access-token'),
             generateRefreshToken: jest.fn().mockReturnValue('new-refresh-token'),
-        } as unknown as jest.Mocked<AuthService>;
+        } as unknown as jest.Mocked<TokenService>;
 
         mockSessionRepository = {
             findByRefreshToken: jest.fn(),
             save: jest.fn(),
-        } as unknown as jest.Mocked<PrismaSessionRepository>;
+        } as unknown as jest.Mocked<SessionRepository>;
 
         useCase = new RefreshTokensUseCase(mockAuthService, mockSessionRepository);
     });
