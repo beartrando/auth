@@ -4,6 +4,7 @@ import * as emptyProto from '../../../contracts/proto/common/empty';
 import * as responseProto from '../../../contracts/proto/common/response';
 import callbackError from './callback.error';
 import logger from "@shared/logger";
+import {ValidationError} from "@shared/errors";
 import AnonymousSignInUseCase from "../../../application/use-cases/auth/anonymous-sign-in";
 import RefreshTokensUseCase from "../../../application/use-cases/auth/refresh-tokens";
 import LogoutUseCase from "../../../application/use-cases/auth/logout";
@@ -33,16 +34,13 @@ export class AuthHandler {
         callback: grpc.sendUnaryData<authProto.SessionResponse>
     ) {
         try {
-            const {deviceId, legacyDeviceId} = call.request;
+            const deviceId = (call.request.deviceId ?? "").trim();
 
-            if (!deviceId?.trim()) {
-                return callback({code: grpc.status.INVALID_ARGUMENT, details: 'deviceId is required'}, null);
+            if (!deviceId) {
+                throw new ValidationError("deviceId is required");
             }
 
-            const session = await this.anonymousSignInUseCase.execute(
-                new DeviceDeviceId(deviceId),
-                legacyDeviceId?.trim() ? new DeviceDeviceId(legacyDeviceId) : undefined,
-            );
+            const session = await this.anonymousSignInUseCase.execute(new DeviceDeviceId(deviceId));
 
             const result = authProto.SessionResponse.create({session: SessionProtoMapper.toProto(session)});
 
