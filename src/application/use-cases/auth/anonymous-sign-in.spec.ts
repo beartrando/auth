@@ -88,6 +88,59 @@ describe('AnonymousSignInUseCase', () => {
         expect(uow.devices.save).not.toHaveBeenCalled();
     });
 
+    describe('перенос со старого ID устройства (TASK-1)', () => {
+        const legacyId = new DeviceId('TP1A.220624.014');
+
+        it('новый ID неизвестен, старый известен — новое устройство привязывается к владельцу старого', async () => {
+            const owner = UserEntity.create();
+            devices.findByDeviceId.mockImplementation(async (id) =>
+                id.equals(legacyId) ? DeviceEntity.create({deviceId: legacyId, userId: owner.id}) : null);
+            users.findById.mockResolvedValue(owner);
+
+            const result = await useCase.execute(deviceId, legacyId);
+
+            expect(users.findById).toHaveBeenCalledWith(owner.id);
+            expect(uow.users.save).not.toHaveBeenCalled();
+            expect(uow.userEvents.userCreated).not.toHaveBeenCalled();
+            expect(uow.devices.save).toHaveBeenCalledTimes(1);
+            const saved = uow.devices.save.mock.calls[0][0] as DeviceEntity;
+            expect(saved.deviceId.value).toBe('test-device-id');
+            expect(saved.userId.equals(owner.id)).toBe(true);
+            expect(result.userId.equals(owner.id)).toBe(true);
+        });
+
+        it('новый ID уже известен — старый не смотрим', async () => {
+            const user = UserEntity.create();
+            devices.findByDeviceId.mockResolvedValue(DeviceEntity.create({deviceId, userId: user.id}));
+            users.findById.mockResolvedValue(user);
+
+            await useCase.execute(deviceId, legacyId);
+
+            expect(devices.findByDeviceId).toHaveBeenCalledTimes(1);
+            expect(devices.findByDeviceId).toHaveBeenCalledWith(deviceId);
+            expect(uow.devices.save).not.toHaveBeenCalled();
+        });
+
+        it('старый ID тоже неизвестен — новый пользователь', async () => {
+            devices.findByDeviceId.mockResolvedValue(null);
+
+            const result = await useCase.execute(deviceId, legacyId);
+
+            expect(uow.users.save).toHaveBeenCalledTimes(1);
+            expect(uow.userEvents.userCreated).toHaveBeenCalledTimes(1);
+            expect(result.userId.equals((uow.users.save.mock.calls[0][0] as UserEntity).id)).toBe(true);
+        });
+
+        it('два новых устройства без старого ID — разные пользователи', async () => {
+            devices.findByDeviceId.mockResolvedValue(null);
+
+            const a = await useCase.execute(new DeviceId('uuid-a'));
+            const b = await useCase.execute(new DeviceId('uuid-b'));
+
+            expect(a.userId.equals(b.userId)).toBe(false);
+        });
+    });
+
     it('ошибка внутри транзакции пробрасывается (транзакция откатывается раннером)', async () => {
         devices.findByDeviceId.mockResolvedValue(null);
         uow.sessions.save.mockRejectedValue(new Error('db down'));
