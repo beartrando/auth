@@ -1,3 +1,4 @@
+import * as grpc from '@grpc/grpc-js';
 import AuthHandler from './auth.handler';
 import AnonymousSignInUseCase from '../../../application/use-cases/auth/anonymous-sign-in';
 import RefreshTokensUseCase from '../../../application/use-cases/auth/refresh-tokens';
@@ -102,8 +103,35 @@ describe('AuthHandler', () => {
 
             expect(mockAnonymousSignInUseCase.execute).toHaveBeenCalledWith(
                 expect.any(DeviceDeviceId),
+                undefined,
             );
             expect(mockCallback).toHaveBeenCalledWith(null, expect.any(Object));
+        });
+
+        it.each(['', '   ', undefined])('пустой deviceId (%p) → INVALID_ARGUMENT, use case не вызывается', async (deviceId) => {
+            await handler.anonymousSignIn({request: {deviceId, legacyDeviceId: ''}} as any, mockCallback);
+
+            expect(mockAnonymousSignInUseCase.execute).not.toHaveBeenCalled();
+            expect(mockCallback).toHaveBeenCalledWith(
+                expect.objectContaining({code: grpc.status.INVALID_ARGUMENT}),
+                null,
+            );
+        });
+
+        it('legacyDeviceId передаётся в use case; пустой — как отсутствующий', async () => {
+            mockAnonymousSignInUseCase.execute.mockResolvedValue(SessionEntity.create({
+                userId: new UserId('user-123'),
+                accessToken: new SessionAccessToken('a'),
+                refreshToken: new SessionRefreshToken('r'),
+            }));
+
+            await handler.anonymousSignIn({request: {deviceId: 'new', legacyDeviceId: 'TP1A.220624.014'}} as any, mockCallback);
+            await handler.anonymousSignIn({request: {deviceId: 'new', legacyDeviceId: ''}} as any, mockCallback);
+
+            const [first, second] = mockAnonymousSignInUseCase.execute.mock.calls;
+            expect(first[0].value).toBe('new');
+            expect(first[1]?.value).toBe('TP1A.220624.014');
+            expect(second[1]).toBeUndefined();
         });
 
         it('should call callbackError on error', async () => {

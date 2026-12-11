@@ -33,9 +33,16 @@ export class AuthHandler {
         callback: grpc.sendUnaryData<authProto.SessionResponse>
     ) {
         try {
-            const {deviceId} = call.request;
-            // logger.log('anonymousSignIn ' + deviceId);
-            const session = await this.anonymousSignInUseCase.execute(new DeviceDeviceId(deviceId));
+            const {deviceId, legacyDeviceId} = call.request;
+
+            if (!deviceId?.trim()) {
+                return callback({code: grpc.status.INVALID_ARGUMENT, details: 'deviceId is required'}, null);
+            }
+
+            const session = await this.anonymousSignInUseCase.execute(
+                new DeviceDeviceId(deviceId),
+                legacyDeviceId?.trim() ? new DeviceDeviceId(legacyDeviceId) : undefined,
+            );
 
             const result = authProto.SessionResponse.create({session: SessionProtoMapper.toProto(session)});
 

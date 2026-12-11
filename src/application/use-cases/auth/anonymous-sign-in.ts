@@ -10,6 +10,11 @@ import AuthTransactionRunner from "../../ports/unit-of-work.port";
 /**
  * Анонимный вход по устройству. Новый пользователь, устройство, сессия и событие
  * `user.created` записываются в одной транзакции: либо всё, либо ничего.
+ *
+ * `legacyDeviceId` — прежний ID того же устройства (старые клиенты Android слали
+ * номер прошивки). Если `deviceId` ещё не известен, а `legacyDeviceId` известен,
+ * новое устройство привязывается к его владельцу: игрок остаётся в своём аккаунте.
+ * Запись о старом ID не удаляется.
  */
 export class AnonymousSignInUseCase {
 
@@ -21,13 +26,17 @@ export class AnonymousSignInUseCase {
     ) {
     }
 
-    async execute(deviceId: DeviceId): Promise<SessionEntity> {
+    async execute(deviceId: DeviceId, legacyDeviceId?: DeviceId): Promise<SessionEntity> {
         let user: UserEntity | null = null;
 
         let device = await this.deviceRepository.findByDeviceId(deviceId);
 
-        if (device) {
-            user = await this.userRepository.findById(device.userId);
+        const owner = device ?? (legacyDeviceId && !legacyDeviceId.equals(deviceId)
+            ? await this.deviceRepository.findByDeviceId(legacyDeviceId)
+            : null);
+
+        if (owner) {
+            user = await this.userRepository.findById(owner.userId);
         }
 
         return this.transactionRunner.run(async (uow) => {
