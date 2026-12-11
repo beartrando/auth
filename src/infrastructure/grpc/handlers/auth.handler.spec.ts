@@ -1,4 +1,5 @@
 import AuthHandler from './auth.handler';
+import {ErrorCode} from '../../../contracts/proto/common/error';
 import AnonymousSignInUseCase from '../../../application/use-cases/auth/anonymous-sign-in';
 import RefreshTokensUseCase from '../../../application/use-cases/auth/refresh-tokens';
 import LogoutUseCase from '../../../application/use-cases/auth/logout';
@@ -104,6 +105,15 @@ describe('AuthHandler', () => {
                 expect.any(DeviceDeviceId),
             );
             expect(mockCallback).toHaveBeenCalledWith(null, expect.any(Object));
+        });
+
+        it.each(['', '   '])('пустой deviceId (%p) → VALIDATION_FAILED, use case не вызывается', async (deviceId) => {
+            await handler.anonymousSignIn({request: {deviceId}} as any, mockCallback);
+
+            expect(mockAnonymousSignInUseCase.execute).not.toHaveBeenCalled();
+            expect(mockCallback).toHaveBeenCalledWith(null, {
+                error: expect.objectContaining({code: ErrorCode.VALIDATION_FAILED}),
+            });
         });
 
         it('should call callbackError on error', async () => {
